@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "sonner"
-import { Loader2, Plus, Trash2, Users, Palette, ContactRound, RefreshCw, Mail, Phone, MapPin, Pencil } from "lucide-react"
+import { Loader2, Plus, Trash2, Users, Palette, ContactRound, RefreshCw, Mail, Phone, MapPin, Pencil, Search } from "lucide-react"
 import type { Client } from "@/types/database"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { BrandManager } from "@/components/brand-manager"
@@ -37,6 +37,9 @@ export function CustomerManager() {
     const [reviewChoices, setReviewChoices] = useState<Record<string, string>>({})
     const [editCustomer, setEditCustomer] = useState<Client | null>(null)
     const [editName, setEditName] = useState("")
+    const normalizedSearch = newCustomer.trim().toLowerCase()
+    const filteredCustomers = customers.filter((customer) => customer.name.toLowerCase().includes(normalizedSearch))
+    const customerExists = customers.some((customer) => customer.name.trim().toLowerCase() === normalizedSearch)
 
     const fetchCustomers = async () => {
         setLoading(true)
@@ -63,7 +66,7 @@ export function CustomerManager() {
 
     const handleAdd = async (e: React.FormEvent) => {
         e.preventDefault()
-        if (!newCustomer.trim()) return
+        if (!newCustomer.trim() || customerExists || loading || adding) return
 
         setAdding(true)
         const { error } = await supabase
@@ -181,6 +184,30 @@ export function CustomerManager() {
                 </Button>
             </div>
 
+            <div className="max-w-md space-y-2">
+                <form onSubmit={handleAdd} className="flex gap-2">
+                    <div className="relative min-w-0 flex-1">
+                        <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            type="search"
+                            aria-label="Search or add a customer"
+                            aria-describedby="customer-search-help"
+                            placeholder="Search or add a customer…"
+                            value={newCustomer}
+                            onChange={(event) => setNewCustomer(event.target.value)}
+                            onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault() }}
+                            disabled={adding}
+                            className="pl-9"
+                        />
+                    </div>
+                    <Button type="submit" disabled={adding || loading || !newCustomer.trim() || customerExists} className="gap-2">
+                        {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                        Add
+                    </Button>
+                </form>
+                <p id="customer-search-help" className="text-xs text-muted-foreground">Type to search. To create a new customer, enter their name and click Add.</p>
+            </div>
+
             {reviewContacts.length > 0 && <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 space-y-3">
                 <h4 className="font-semibold">Review similar Xero customer names</h4>
                 <p className="text-sm text-muted-foreground">Link each Xero contact to its RPM customer. The linked contact will be used for future quotes.</p>
@@ -193,19 +220,6 @@ export function CustomerManager() {
                     <Button size="sm" disabled={!reviewChoices[contact.contactId] || syncingCustomers} onClick={() => linkReviewedContact(contact.contactId)}>Link</Button>
                 </div>)}
             </div>}
-
-            <form onSubmit={handleAdd} className="flex gap-2 max-w-md">
-                <Input
-                    placeholder="Enter customer name (e.g. St Pierre's)"
-                    value={newCustomer}
-                    onChange={(e) => setNewCustomer(e.target.value)}
-                    disabled={adding}
-                />
-                <Button type="submit" disabled={adding || !newCustomer.trim()} className="gap-2">
-                    {adding ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                    Add
-                </Button>
-            </form>
 
             <div className="rounded-lg border border-border/60 bg-card overflow-hidden">
                 <Table>
@@ -222,14 +236,14 @@ export function CustomerManager() {
                                     <Loader2 className="size-6 animate-spin mx-auto text-muted-foreground" />
                                 </TableCell>
                             </TableRow>
-                        ) : customers.length === 0 ? (
+                        ) : filteredCustomers.length === 0 ? (
                             <TableRow>
                                 <TableCell colSpan={2} className="h-24 text-center text-muted-foreground italic">
-                                    No customers defined yet.
+                                    {customers.length === 0 ? "No customers defined yet." : "No customers match your search."}
                                 </TableCell>
                             </TableRow>
                         ) : (
-                            customers.map((customer) => (
+                            filteredCustomers.map((customer) => (
                                 <TableRow
                                     key={customer.id}
                                     onClick={() => setBrandManagerFor(customer)}
