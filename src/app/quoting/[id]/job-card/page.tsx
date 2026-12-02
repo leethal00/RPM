@@ -22,8 +22,9 @@ import {
 import { createClient } from "@/lib/supabase/client"
 import { paginateJobCard, type JobCardPagePlan } from "@/lib/job-card-pagination"
 import { inferDepartments } from "@/lib/job-card-departments"
+import { orderJobCardMaterials } from "@/lib/job-card-material-order"
 import { JobCardHeader } from "@/components/job-card-header"
-import type { CostingJob } from "@/types/database"
+import type { CostingJob, CostingSection } from "@/types/database"
 
 const INK = "#222222"
 const TINT = "#ffffff"
@@ -132,13 +133,14 @@ export default function JobCardPage() {
   const [job, setJob] = useState<CostingJob | null>(null)
   const [items, setItems] = useState<JobItem[]>([])
   const [bomLines, setBomLines] = useState<BomLine[]>([])
+  const [sectionDefinitions, setSectionDefinitions] = useState<CostingSection[]>([])
   const [selectedDepartments, setSelectedDepartments] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let live = true
     ;(async () => {
-      const [{ data: jobData }, { data: itemData }, { data: lineData }] = await Promise.all([
+      const [{ data: jobData }, { data: itemData }, { data: lineData }, { data: sectionData }] = await Promise.all([
         supabase
           .from("costing_jobs")
           .select(`*, clients ( name ), stores ( name, address, manager_name, manager_phone )`)
@@ -154,6 +156,7 @@ export default function JobCardPage() {
           .select("id,item_id,section,subsection,description,qty,internal_note,sort,materials(unit,is_labour)")
           .eq("job_id", id)
           .order("sort"),
+        supabase.from("costing_sections").select("*"),
       ])
       if (live) {
         const nextJob = jobData as CostingJob & { production_title?: string | null; production_details?: string | null }
@@ -161,6 +164,7 @@ export default function JobCardPage() {
         setJob(nextJob)
         setItems((itemData || []) as JobItem[])
         setBomLines(nextLines)
+        setSectionDefinitions((sectionData || []) as CostingSection[])
         const departmentLines = itemId ? nextLines.filter((line) => line.item_id === itemId) : nextLines
         const selectedItem = ((itemData || []) as JobItem[]).find((item) => item.id === itemId)
         setSelectedDepartments(inferDepartments(selectedItem?.name || nextJob.production_title || nextJob.title || "", selectedItem?.details ?? nextJob.production_details ?? nextJob.details ?? "", departmentLines))
@@ -215,7 +219,7 @@ export default function JobCardPage() {
   const requiredBy = j.completion_date || j.due_date || null
   const quoteItems = activeItem ? [activeItem] : allQuoteItems
   const internalBomNotes = quoteItems.filter((item) => item.mode === "build" && item.internal_notes?.trim())
-  const materialRows = bomLines.filter((line) => {
+  const materialRows = orderJobCardMaterials(bomLines, items, sectionDefinitions).filter((line) => {
     if (activeItem && line.item_id !== activeItem.id) return false
     const meta = materialMeta(line)
     if (!line.description?.trim()) return false
